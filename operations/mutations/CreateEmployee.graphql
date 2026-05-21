@@ -1,0 +1,14 @@
+mutation CreateEmployee($name: String!, $email: String!, $organizationId: String!) {
+  createEmployee(name: $name, email: $email, organizationId: $organizationId) {
+    success
+    data {
+      id
+      name
+      email
+    }
+    error {
+      code
+      message
+    }
+  }
+}

@@ -1,0 +1,14 @@
+mutation CreateOrganization($name: String!, $email: String!) {
+  createOrganization(name: $name, email: $email) {
+    success
+    data {
+      id
+      name
+      email
+    }
+    error {
+      code
+      message
+    }
+  }
+}

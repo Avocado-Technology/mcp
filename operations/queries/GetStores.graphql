@@ -1,0 +1,7 @@
+query GetStores($organizationId: String!) {
+  stores(organizationId: $organizationId) {
+    id
+    name
+    address
+  }
+}
