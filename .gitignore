@@ -1,0 +1,23 @@
+# Apollo MCP Server - built from source
+apollo-mcp-server/
+
+# Environment
+.env
+
+# Generated files
+schema.graphql
+
+# Node.js
+node_modules/
+package.json
+package-lock.json
+
+# macOS
+.DS_Store
+
+# IDEs
+.vscode/
+.idea/
+
+# Docker volumes
+data/
