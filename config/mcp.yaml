@@ -1,0 +1,18 @@
+server:
+  port: 8001
+  host: 0.0.0.0
+
+graphql:
+  supergraph_config: ./supergraph.yaml
+  introspection_url: http://host.docker.internal:8000/graphql
+
+mcp:
+  transport:
+    type: http
+    port: 8001
+    path: /mcp
+  tools:
+    source: operations
+  headers:
+    forward:
+      - Authorization
