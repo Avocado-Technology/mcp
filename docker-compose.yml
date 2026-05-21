@@ -1,0 +1,53 @@
+services:
+  avcd-router:
+    image: ghcr.io/apollographql/router:v1.40.0
+    ports:
+      - "4000:4000"
+    environment:
+      - APOLLO_ROUTER_PORT=4000
+    volumes:
+      - ./supergraph.yaml:/dist/config/supergraph.yaml:ro
+      - ./router.yaml:/dist/config/router.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - avcd-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    command: ["--config", "/dist/config/router.yaml", "--supergraph", "/dist/config/supergraph.yaml"]
+
+  avcd-mcp:
+    build:
+      context: ./apollo-mcp-server
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      - APOLLO_MCP_TRANSPORT__PORT=8001
+      - APOLLO_ROUTER_URL=http://avcd-router:4000
+      - AVCD_API_URL=http://host.docker.internal:8000/graphql
+    volumes:
+      - ./config/mcp.yaml:/app/config/mcp.yaml:ro
+      - ./supergraph.yaml:/app/supergraph.yaml:ro
+      - ./operations:/app/operations:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - avcd-network
+    depends_on:
+      avcd-router:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8001/mcp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  avcd-network:
+    driver: bridge
