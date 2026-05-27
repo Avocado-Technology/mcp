@@ -1,80 +1,4 @@
 services:
-  mongodb:
-    image: mongo:7.0
-    container_name: graphql-mcp-mongodb
-    environment:
-      MONGODB_DATABASE: avcd
-    command: mongod --quiet --replSet rs0
-    healthcheck:
-      test: ["CMD", "mongosh", "mongodb://127.0.0.1:27017/", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 3s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
-    networks:
-      - avcd-network
-
-  mongo-init:
-    image: mongo:7.0
-    depends_on:
-      mongodb:
-        condition: service_healthy
-    command: >
-      bash -c '
-      sleep 2;
-      mongosh mongodb://mongodb:27017/admin --quiet --eval "
-        try {
-          var status = rs.status();
-          print(\"Replica set already initialized\");
-        } catch (e) {
-          rs.initiate({
-            _id: \"rs0\",
-            members: [{ _id: 0, host: \"mongodb:27017\" }]
-          });
-          print(\"Replica set initialized\");
-        }
-      "
-      '
-    networks:
-      - avcd-network
-
-  redis:
-    image: redis:7-alpine
-    container_name: graphql-mcp-redis
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - avcd-network
-
-  avcd-api:
-    build:
-      context: ../api
-      dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
-    environment:
-      - MONGODB_URI=mongodb://mongodb:27017/avcd
-      - REDIS_URL=redis://redis:6379
-      - AUTH_REQUIRE_JWT=false
-    networks:
-      - avcd-network
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      mongo-init:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
   avcd-mcp:
     build:
       context: ./apollo-mcp-server
@@ -82,19 +6,17 @@ services:
     ports:
       - "8001:8001"
     environment:
-      - APOLLO_MCP_ENDPOINT=http://avcd-api:8000/graphql
+      # Only port needed - rest comes from config file
       - APOLLO_MCP_TRANSPORT__PORT=8001
+      - RUST_LOG=info
     volumes:
       - ./config/mcp.yaml:/data/config.yaml:ro
       - ./schema.graphql:/data/schema.graphql:ro
       - ./operations:/data/operations:ro
-    networks:
-      - avcd-network
-    depends_on:
-      avcd-api:
-        condition: service_healthy
     command: ["/data/config.yaml"]
+    networks:
+      - avcd-local
 
 networks:
-  avcd-network:
-    driver: bridge
+  avcd-local:
+    external: true

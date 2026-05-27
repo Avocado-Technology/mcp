@@ -1,6 +1,5 @@
 cors:
   allow_any_origin: true
-  allow_methods: [GET, POST, OPTIONS]
   allow_headers: ["*"]
   allow_credentials: true
 
@@ -18,8 +17,12 @@ sandbox:
 homepage:
   enabled: false
 
+supergraph:
+  introspection: true
+
 telemetry:
-  tracing:
-    trace_config:
-      service_name: avcd-mcp-router
-      service_namespace: avcd
+  exporters:
+    tracing:
+      common:
+        service_name: avcd-mcp-router
+        service_namespace: avcd

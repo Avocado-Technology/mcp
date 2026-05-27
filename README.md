@@ -18,21 +18,20 @@ NO Apollo GraphOS or paid services required - everything runs locally and is ful
 # 1. Start AVCD API (if not already running)
 cd ../api && docker-compose up -d
 
-# 2. Build and start MCP server stack
+# 2. Build and start MCP server
 cd ../graphql-mcp && make dev
 ```
 
 The MCP server will be available at:
 - MCP endpoint: http://localhost:8001/mcp
-- GraphQL Router: http://localhost:4000
 
 ### Available Make Commands
 
 ```bash
-make dev          # Start full development stack
+make dev          # Start MCP server
 make dev-build    # Build and start from scratch
-make dev-down     # Stop all services
-make dev-logs     # View service logs
+make dev-down     # Stop MCP server
+make dev-logs     # View MCP server logs
 make dev-clean    # Stop and remove everything
 make introspect   # Introspect AVCD GraphQL schema using Rover
 make inspector    # Launch MCP Inspector to test tools
@@ -45,7 +44,6 @@ make help         # Show all available commands
 | Component | License | Source |
 |-----------|---------|--------|
 | Apollo MCP Server | MIT | https://github.com/apollographql/apollo-mcp-server |
-| Apollo Router | Elastic License 2.0 | https://github.com/apollographql/router |
 
 ## Available MCP Tools
 
