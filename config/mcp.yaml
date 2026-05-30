@@ -1,0 +1,26 @@
+endpoint: http://api:8000/graphql
+operations:
+  source: local
+  paths:
+    - /data/operations
+  # Enable mutations through the execute tool
+  mutations:
+    enabled: true
+schema:
+  source: local
+  path: /data/schema.graphql
+# Static headers for AVCD API authentication
+headers:
+  Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtY3AiLCJleHAiOjE3Nzk5MzQxOTMsImlhdCI6MTc3OTg0Nzc5MywiZW1haWwiOiJtY3BAbG9jYWwiLCJuYW1lIjoiTUNQIiwiYXV0aF92aWEiOiJsb2NhbGF1dGgwIn0.plj_387of3Z34L_OkovUSoSCTp0gcgcjKJ3wXsptFDQ"
+introspection:
+  execute:
+    enabled: true
+  introspect:
+    enabled: true
+  search:
+    enabled: true
+  validate:
+    enabled: true
+cors:
+  enabled: true
+  allow_any_origin: true

@@ -1,0 +1,568 @@
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+scalar _Any
+"The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf)."
+scalar JSON
+"Date with time (isoformat)"
+scalar DateTime
+type Query {
+  _service: _Service!
+  users: [User!]!
+  user(id: String!): User
+  usersConnection(where: UserFilterInput = null, first: Int = null, after: String = null, includeTotalCount: Boolean! = false): UserConnection!
+  employees(organizationId: String = null, storeId: String = null): [Employee!]!
+  employee(id: String!): Employee
+  employeesConnection(organizationId: String = null, storeId: String = null, where: EmployeeFilterInput = null, first: Int = null, after: String = null, includeTotalCount: Boolean! = false): EmployeeConnection!
+  organizations: [Organization!]!
+  organization(id: String!): Organization
+  organizationsConnection(where: OrganizationFilterInput = null, first: Int = null, after: String = null, includeTotalCount: Boolean! = false): OrganizationConnection!
+  stores(organizationId: String = null): [Store!]!
+  store(id: String!): Store
+  storesConnection(organizationId: String = null, where: StoreFilterInput = null, first: Int = null, after: String = null, includeTotalCount: Boolean! = false): StoreConnection!
+  apiKeys: [ApiKeyMeta!]!
+  financeAccounts(organizationId: String!): [FinanceAccount!]!
+  financeAccount(id: String!): FinanceAccount
+  financeTransactions(organizationId: String!, accountId: String = null, categoryId: String = null, dateFrom: String = null, dateTo: String = null, txnType: FinanceTransactionTypeEnum = null, status: FinanceTransactionStatusEnum = null): [FinanceTransaction!]!
+  financeTransaction(id: String!): FinanceTransaction
+  financeSummary(organizationId: String!, currency: String!, dateFrom: String = null, dateTo: String = null): FinanceSummary!
+  financeTransactionsAggregate(organizationId: String!, currency: String!, accountId: String = null, categoryId: String = null, dateFrom: String = null, dateTo: String = null, txnType: FinanceTransactionTypeEnum = null, status: FinanceTransactionStatusEnum = null): FinanceTransactionAggregateResult!
+  financeTransactionsGrouped(organizationId: String!, dimensions: [FinanceGroupByDimension!]!, currency: String!, accountId: String = null, categoryId: String = null, dateFrom: String = null, dateTo: String = null, txnType: FinanceTransactionTypeEnum = null): [FinanceGroupedResult!]!
+  financeTransactionsConnection(organizationId: String!, first: Int = 50, after: String = null, accountId: String = null, categoryId: String = null, dateFrom: String = null, dateTo: String = null, txnType: FinanceTransactionTypeEnum = null, status: FinanceTransactionStatusEnum = null, includeTotalCount: Boolean! = false): FinanceTransactionConnection!
+  shifts(storeId: String = null, date: String = null): [Shift!]!
+  shiftsForEmployee(employeeId: String!, startDate: String = null, endDate: String = null): [Shift!]!
+  tips(storeId: String = null, startDate: String = null, endDate: String = null): [Tips!]!
+  tipsById(id: String!): Tips
+  undistributedTips(storeId: String!): [Tips!]!
+  tipDistributions(tipId: String!): [TipDistribution!]!
+  employeeTipHistory(employeeId: String!, startDate: String = null, endDate: String = null): [TipDistribution!]!
+  tipRetentionPolicies: [TipRetentionPolicy!]!
+  llmApiGuide: String!
+}
+type _Service {
+  sdl: String!
+}
+type User {
+  id: String!
+  ownerSub: String!
+  name: String!
+  address: String!
+  email: String
+  createdAt: String
+  lastLoginAt: String
+  lastActiveAt: String
+  roles: [UserRoleAssignment!]!
+}
+type UserRoleAssignment {
+  role: String!
+  domain: String
+}
+type UserConnection {
+  edges: [UserEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type UserEdge {
+  node: User!
+  cursor: String!
+}
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+type Employee {
+  id: String!
+  organizationId: String
+  storeId: String
+  name: String!
+  address: String!
+  salary: Float!
+  points: Float!
+}
+type EmployeeConnection {
+  edges: [EmployeeEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type EmployeeEdge {
+  node: Employee!
+  cursor: String!
+}
+type Organization {
+  id: String!
+  userId: String!
+  name: String!
+  address: String!
+  stores: [Store!]!
+  employees: [Employee!]!
+}
+type Store {
+  id: String!
+  organizationId: String!
+  name: String!
+  address: String!
+  employees: [Employee!]!
+}
+type OrganizationConnection {
+  edges: [OrganizationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type OrganizationEdge {
+  node: Organization!
+  cursor: String!
+}
+type StoreConnection {
+  edges: [StoreEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type StoreEdge {
+  node: Store!
+  cursor: String!
+}
+type ApiKeyMeta {
+  keyId: String!
+  name: String!
+  createdAt: String!
+}
+type FinanceAccount {
+  id: String!
+  organizationId: String!
+  name: String!
+  kind: FinanceAccountKind!
+  currency: String!
+  openingBalanceCents: Int!
+  description: String
+  isActive: Boolean!
+}
+type FinanceTransaction {
+  id: String!
+  organizationId: String!
+  date: String!
+  type: FinanceTransactionTypeEnum!
+  amountCents: Int!
+  currency: String!
+  accountId: String!
+  categoryId: String!
+  description: String!
+  reference: String
+  status: FinanceTransactionStatusEnum!
+}
+type FinanceSummary {
+  totalIncomeCents: Int!
+  totalExpenseCents: Int!
+  netCents: Int!
+  currency: String!
+  dateFrom: String
+  dateTo: String
+}
+type FinanceTransactionAggregateResult {
+  nodes: [FinanceTransaction!]!
+  aggregate: FinanceTransactionAggregateFields!
+}
+type FinanceTransactionAggregateFields {
+  count: Int!
+  sumAmountCents: Int!
+  avgAmountCents: Float!
+  minAmountCents: Int!
+  maxAmountCents: Int!
+}
+type FinanceGroupedResult {
+  groupKey: FinanceGroupKey!
+  count: Int!
+  totalIncomeCents: Int!
+  totalExpenseCents: Int!
+  netCents: Int!
+}
+type FinanceGroupKey {
+  period: String
+  categoryId: String
+  accountId: String
+  txnType: String
+}
+type FinanceTransactionConnection {
+  edges: [FinanceTransactionEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type FinanceTransactionEdge {
+  node: FinanceTransaction!
+  cursor: String!
+}
+type Shift {
+  id: String!
+  storeId: String!
+  employeeId: String!
+  workDate: String!
+  createdAt: String!
+}
+type Tips {
+  id: String!
+  storeId: String!
+  tipDate: String!
+  amount: Float!
+  ownerRetentionPercentage: Float
+  ownerRetentionAmount: Float
+  distributableAmount: Float
+  distributed: Boolean!
+  distributedAt: String
+  distributedBy: String
+  countryCode: String!
+  currency: String!
+  taxRegime: String
+}
+type TipDistribution {
+  id: String!
+  tipId: String!
+  employeeId: String!
+  points: Float!
+  totalPoints: Float!
+  amount: Float!
+  preRetentionAmount: Float!
+  ownerRetainedPercentage: Float!
+  ownerRetainedAmount: Float!
+  createdAt: String!
+}
+type TipRetentionPolicy {
+  id: String!
+  countryCode: String!
+  ownerRetentionPercentage: Float!
+  retentionPurpose: String
+  taxRegime: String
+  effectiveDate: String!
+}
+type Mutation {
+  createUser(data: UserInput!): UserResult!
+  updateUser(id: String!, data: UserUpdateInput!): UserResult!
+  deleteUser(id: String!): BoolResult!
+  createEmployee(data: EmployeeInput!): EmployeeResult!
+  updateEmployee(id: String!, data: EmployeeUpdateInput!): EmployeeResult!
+  deleteEmployee(id: String!): BoolResult!
+  transferEmployeeToOrganization(id: String!, organizationId: String!): EmployeeResult!
+  transferEmployeeToStore(id: String!, storeId: String!): EmployeeResult!
+  createOrganization(data: OrganizationInput!): OrganizationResult!
+  updateOrganization(id: String!, data: OrganizationUpdateInput!): OrganizationResult!
+  deleteOrganization(id: String!): BoolResult!
+  createStore(data: StoreInput!): StoreResult!
+  updateStore(id: String!, data: StoreUpdateInput!): StoreResult!
+  deleteStore(id: String!): BoolResult!
+  createApiKey(name: String!): ApiKeyCreatedResult!
+  revokeApiKey(keyId: String!): BoolResult!
+  assignRole(userSub: String!, role: String!, domain: String!): BoolResult!
+  revokeRole(userSub: String!, role: String!, domain: String!): BoolResult!
+  grantPermission(role: String!, resource: String!, action: String!, domain: String!): BoolResult!
+  listUserRoles(userSub: String!): UserRoleAssignmentListResult!
+  createFinanceAccount(data: FinanceAccountInput!): FinanceAccountResult!
+  updateFinanceAccount(id: String!, data: FinanceAccountUpdateInput!): FinanceAccountResult!
+  deleteFinanceAccount(id: String!): BoolResult!
+  createFinanceTransaction(data: FinanceTransactionInput!): FinanceTransactionResult!
+  updateFinanceTransaction(id: String!, data: FinanceTransactionUpdateInput!): FinanceTransactionResult!
+  deleteFinanceTransaction(id: String!): BoolResult!
+  createShift(data: ShiftInput!): ShiftResult!
+  deleteShift(id: String!): BoolResult!
+  createTips(data: TipsInput!): TipsResult!
+  updateTips(id: String!, data: TipsUpdateInput!): TipsResult!
+  deleteTips(id: String!): BoolResult!
+  distributeTips(storeId: String!, date: String!): DistributionResultResult!
+  createTipRetentionPolicy(data: TipRetentionPolicyInput!): TipRetentionPolicyResult!
+}
+type UserResult {
+  success: Boolean!
+  data: User
+  error: OperationError
+}
+type OperationError {
+  code: String!
+  message: String!
+  field: String
+}
+type BoolResult {
+  success: Boolean!
+  data: Boolean
+  error: OperationError
+}
+type EmployeeResult {
+  success: Boolean!
+  data: Employee
+  error: OperationError
+}
+type OrganizationResult {
+  success: Boolean!
+  data: Organization
+  error: OperationError
+}
+type StoreResult {
+  success: Boolean!
+  data: Store
+  error: OperationError
+}
+type ApiKeyCreatedResult {
+  success: Boolean!
+  data: ApiKeyCreated
+  error: OperationError
+}
+type ApiKeyCreated {
+  keyId: String!
+  name: String!
+  apiKey: String!
+  createdAt: String!
+}
+type UserRoleAssignmentListResult {
+  success: Boolean!
+  data: [UserRoleAssignment!]
+  error: OperationError
+}
+type FinanceAccountResult {
+  success: Boolean!
+  data: FinanceAccount
+  error: OperationError
+}
+type FinanceTransactionResult {
+  success: Boolean!
+  data: FinanceTransaction
+  error: OperationError
+}
+type ShiftResult {
+  success: Boolean!
+  data: Shift
+  error: OperationError
+}
+type TipsResult {
+  success: Boolean!
+  data: Tips
+  error: OperationError
+}
+type DistributionResultResult {
+  success: Boolean!
+  data: DistributionResult
+  error: OperationError
+}
+type DistributionResult {
+  tipId: String!
+  totalCollected: Float!
+  ownerRetained: Float!
+  distributableAmount: Float!
+  retentionPercentage: Float!
+  distributions: [TipDistribution!]!
+}
+type TipRetentionPolicyResult {
+  success: Boolean!
+  data: TipRetentionPolicy
+  error: OperationError
+}
+type Subscription {
+  financeEvents(orgId: String!, cursor: String = null): DomainEvent!
+  orgEvents(orgId: String!, cursor: String = null): DomainEvent!
+  systemEvents(cursor: String = null): DomainEvent!
+  heartbeat(intervalSeconds: Int! = 30): Heartbeat!
+}
+type DomainEvent {
+  id: String!
+  entity: String!
+  entityId: String!
+  action: String!
+  data: JSON
+  occurredAt: DateTime!
+}
+type Heartbeat {
+  ping: String!
+  sequence: Int!
+  serverTime: DateTime!
+}
+enum FinanceAccountKind {
+  ASSET
+  INCOME
+  EXPENSE
+}
+enum FinanceTransactionTypeEnum {
+  INCOME
+  EXPENSE
+}
+enum FinanceTransactionStatusEnum {
+  DRAFT
+  POSTED
+}
+enum FinanceGroupByDimension {
+  MONTH
+  QUARTER
+  YEAR
+  CATEGORY
+  ACCOUNT
+  TYPE
+}
+input UserFilterInput {
+  name: StringFilterInput = null
+  email: StringFilterInput = null
+  address: StringFilterInput = null
+  createdAt: DateTimeFilterInput = null
+  And: [UserFilterInput!] = null
+  Or: [UserFilterInput!] = null
+  Not: UserFilterInput = null
+}
+input StringFilterInput {
+  Eq: String = null
+  Neq: String = null
+  In: [String!] = null
+  Nin: [String!] = null
+  Like: String = null
+  Ilike: String = null
+  Regex: String = null
+}
+input DateTimeFilterInput {
+  Eq: String = null
+  Neq: String = null
+  Gt: String = null
+  Gte: String = null
+  Lt: String = null
+  Lte: String = null
+}
+input EmployeeFilterInput {
+  name: StringFilterInput = null
+  address: StringFilterInput = null
+  salary: FloatFilterInput = null
+  organizationId: StringFilterInput = null
+  storeId: StringFilterInput = null
+  And: [EmployeeFilterInput!] = null
+  Or: [EmployeeFilterInput!] = null
+  Not: EmployeeFilterInput = null
+}
+input FloatFilterInput {
+  Eq: Float = null
+  Neq: Float = null
+  Gt: Float = null
+  Gte: Float = null
+  Lt: Float = null
+  Lte: Float = null
+  In: [Float!] = null
+  Nin: [Float!] = null
+}
+input OrganizationFilterInput {
+  name: StringFilterInput = null
+  address: StringFilterInput = null
+  And: [OrganizationFilterInput!] = null
+  Or: [OrganizationFilterInput!] = null
+  Not: OrganizationFilterInput = null
+}
+input StoreFilterInput {
+  name: StringFilterInput = null
+  address: StringFilterInput = null
+  organizationId: StringFilterInput = null
+  And: [StoreFilterInput!] = null
+  Or: [StoreFilterInput!] = null
+  Not: StoreFilterInput = null
+}
+input UserInput {
+  name: String!
+  address: String!
+  email: String = null
+}
+input UserUpdateInput {
+  name: String = null
+  address: String = null
+  email: String = null
+}
+input EmployeeInput {
+  organizationId: String = null
+  storeId: String = null
+  name: String!
+  address: String!
+  salary: Float!
+  points: Float = null
+}
+input EmployeeUpdateInput {
+  name: String = null
+  address: String = null
+  salary: Float = null
+  points: Float = null
+}
+input OrganizationInput {
+  name: String!
+  address: String!
+}
+input OrganizationUpdateInput {
+  name: String = null
+  address: String = null
+}
+input StoreInput {
+  organizationId: String!
+  name: String!
+  address: String!
+}
+input StoreUpdateInput {
+  name: String = null
+  address: String = null
+}
+input FinanceAccountInput {
+  organizationId: String!
+  name: String!
+  kind: FinanceAccountKind!
+  currency: String!
+  openingBalanceCents: Int = null
+  description: String = null
+}
+input FinanceAccountUpdateInput {
+  name: String = null
+  currency: String = null
+  openingBalanceCents: Int = null
+  description: String = null
+  isActive: Boolean = null
+}
+input FinanceTransactionInput {
+  organizationId: String!
+  date: String!
+  type: FinanceTransactionTypeEnum!
+  amountCents: Int!
+  currency: String!
+  accountId: String!
+  categoryId: String!
+  description: String = null
+  reference: String = null
+  status: FinanceTransactionStatusEnum = null
+}
+input FinanceTransactionUpdateInput {
+  date: String = null
+  type: FinanceTransactionTypeEnum = null
+  amountCents: Int = null
+  currency: String = null
+  accountId: String = null
+  categoryId: String = null
+  description: String = null
+  reference: String = null
+  status: FinanceTransactionStatusEnum = null
+}
+input ShiftInput {
+  storeId: String!
+  employeeId: String!
+  workDate: String!
+}
+input TipsInput {
+  storeId: String!
+  tipDate: String!
+  amount: Float!
+  countryCode: String!
+  currency: String!
+  taxRegime: String = null
+}
+input TipsUpdateInput {
+  amount: Float = null
+}
+input TipRetentionPolicyInput {
+  countryCode: String!
+  ownerRetentionPercentage: Float!
+  effectiveDate: String!
+  retentionPurpose: String = null
+  taxRegime: String = null
+}
+"Exposes a URL that specifies the behavior of this scalar."
+directive @specifiedBy(
+    "The URL that specifies the behavior of this scalar."
+    url: String!
+  ) on SCALAR
+"Indicates an Input Object is a OneOf Input Object."
+directive @oneOf on INPUT_OBJECT
+

@@ -1,0 +1,28 @@
+cors:
+  allow_any_origin: true
+  allow_headers: ["*"]
+  allow_credentials: true
+
+headers:
+  all:
+    request:
+      - propagate:
+          named: Authorization
+      - propagate:
+          named: X-Request-ID
+
+sandbox:
+  enabled: true
+
+homepage:
+  enabled: false
+
+supergraph:
+  introspection: true
+
+telemetry:
+  exporters:
+    tracing:
+      common:
+        service_name: avcd-mcp-router
+        service_namespace: avcd

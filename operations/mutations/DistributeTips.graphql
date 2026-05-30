@@ -1,0 +1,17 @@
+mutation DistributeTips($tipId: String!) {
+  distributeTips(tipId: $tipId) {
+    success
+    data {
+      tipId
+      totalCollected
+      distributions {
+        employeeId
+        amount
+      }
+    }
+    error {
+      code
+      message
+    }
+  }
+}

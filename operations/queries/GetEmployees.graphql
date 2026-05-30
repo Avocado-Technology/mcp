@@ -1,0 +1,9 @@
+query GetEmployees {
+  employees {
+    id
+    name
+    email
+    points
+    organizationId
+  }
+}
