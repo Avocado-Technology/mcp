@@ -19,7 +19,7 @@ NO Apollo GraphOS or paid services required - everything runs locally and is ful
 cd ../api && docker-compose up -d
 
 # 2. Build and start MCP server
-cd ../graphql-mcp && make dev
+cd ../mcp && make dev
 ```
 
 The MCP server will be available at:
@@ -60,3 +60,17 @@ make help         # Show all available commands
 - CreateOrganization - Create an organization
 - CreateStore - Create a store
 - DistributeTips - Distribute tips to employees
+
+## Git Branches
+
+| Branch | Purpose |
+|--------|---------|
+| `main` | Current simplified Apollo MCP Server (this branch) |
+| `mcp-full` | Full-featured version with CI/CD, comprehensive tests, deployment configs |
+| `mcp-app` | Original Node.js MCP server with org-chart |
+
+To restore CI/CD workflows or deployment configurations:
+```bash
+git checkout mcp-full
+# Copy needed files from that branch
+```
