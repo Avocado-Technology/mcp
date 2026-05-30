@@ -1,7 +1,0 @@
-query GetFinanceSummary($organizationId: String!, $currency: String!) {
-  financeSummary(organizationId: $organizationId, currency: $currency) {
-    totalIncome
-    totalExpenses
-    netAmount
-  }
-}
