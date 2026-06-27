@@ -1,106 +1,103 @@
-# AVCD GraphQL MCP Server (100% Open Source)
+# Conta Azul GraphQL MCP Server
 
-Open-source Apollo MCP Server exposing the AVCD GraphQL API as Model Context Protocol tools.
-NO Apollo GraphOS or paid services required - everything runs locally and is fully self-hosted.
+Exposes the [Conta Azul Yoga Subgraph](../conta-azul-yoga-subgraph) GraphQL API via Apollo MCP **introspection tools**. No hand-maintained operation files — when the schema changes, refresh `schema.graphql` and restart.
+
+Uses the official [Apollo MCP Server](https://github.com/apollographql/apollo-mcp-server) Docker image.
 
 ## Quick Start
 
-### Prerequisites
-
-- Docker and Docker Compose
-- Rust/Cargo (to build MCP server from source)
-- AVCD API running locally (port 8000)
-- Node.js 18+ (for MCP Inspector)
-
-### Build and Start
-
 ```bash
-# 1. Start AVCD API (if not already running)
-cd ../api && docker-compose up -d
+# 1. Start Conta Azul Yoga subgraph (required dependency)
+cd ../conta-azul-yoga-subgraph && make dev
 
-# 2. Build and start MCP server
-make dev
+# 2. Start MCP server (refreshes schema + JWT)
+cd ../mcp && make dev
 ```
 
-The MCP server will be available at:
 - MCP endpoint: http://localhost:8001/mcp
 
-### Available Make Commands
+## MCP Tools
 
-```bash
-make dev          # Start MCP server
-make dev-build    # Build and start from scratch
-make dev-down     # Stop MCP server
-make dev-logs     # View MCP server logs
-make dev-clean    # Stop and remove everything
-make introspect   # Introspect AVCD GraphQL schema using Rover
-make inspector    # Launch MCP Inspector to test tools
-make health       # Check if services are running
-make help         # Show all available commands
-```
+| Tool | Purpose |
+|------|---------|
+| `search` | Find types and fields in the schema |
+| `introspect` | Inspect a specific GraphQL type |
+| `validate` | Check a query/mutation before running |
+| `execute` | Run any GraphQL operation against the service |
 
-## Open Source Components
+Clients explore the schema dynamically; maintain the Conta Azul Yoga subgraph GraphQL API.
 
-| Component | License | Source |
-|-----------|---------|--------|
-| Apollo MCP Server | MIT | https://github.com/apollographql/apollo-mcp-server |
+## MCP Prompts
 
-## Available MCP Tools
+Guided workflows live in `prompts/` as Markdown templates (Apollo MCP Server auto-loads them from the container working directory).
 
-### Queries
-- GetUsers - List all users
-- GetEmployees - List all employees
-- GetOrganizations - List all organizations
-- GetStores - List stores for an organization
-- GetFinanceSummary - Financial summary for date range
-
-### Mutations
-- CreateUser - Create a new user
-- CreateEmployee - Create an employee
-- CreateOrganization - Create an organization
-- CreateStore - Create a store
-- DistributeTips - Distribute tips to employees
-
-### Built-in Introspection
-- introspect - Introspect GraphQL schema
-- execute - Execute arbitrary GraphQL queries
-- search - Search schema for types/fields
-- validate - Validate GraphQL queries
-
-## Project Structure
-
-```
-├── apollo-mcp-server/     # Rust MCP server source
-├── config/
-│   └── mcp.yaml          # MCP server configuration
-├── operations/
-│   ├── queries/          # Query operations (.graphql files)
-│   └── mutations/        # Mutation operations (.graphql files)
-├── tests/
-│   └── e2e/              # End-to-end tests
-├── docker-compose.yml    # Docker Compose configuration
-├── schema.graphql        # GraphQL schema
-└── Makefile             # Build automation
-```
-
-## Git Branches
-
-| Branch | Purpose |
+| Prompt | Actions |
 |--------|---------|
-| `main` | Current simplified Apollo MCP Server (organized operations) |
-| `mcp-full` | Full-featured version with CI/CD, comprehensive tests, deployment configs |
-| `mcp-app` | Original Node.js MCP server with org-chart |
+| `conta_azul_auth` | `get_authorization_url`, `setup_connection`, `validate`, `refresh`, `disconnect` |
+| `conta_azul_cashflow` | `daily_report`, `multi_store_report`, `validate_then_report` |
+| `conta_azul_onboarding` | `onboard_store` |
 
-To restore CI/CD workflows or deployment configurations:
+Legacy AVCD prompts (`manage_organization`, `manage_employee`, `manage_tips`) remain in `prompts/` for reference but target the main AVCD API schema.
+
+Example: *"Use the conta_azul_cashflow prompt with action daily_report"* — the client calls `prompts/get`, then follows the steps using `execute` / `validate` / `introspect`.
+
+See [docs/PROMPTS.md](docs/PROMPTS.md) and [.cursor/skills/conta-azul-mcp/SKILL.md](.cursor/skills/conta-azul-mcp/SKILL.md).
+
+After editing prompt files: `make dev-down && make dev`.
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `make sync-auth` | Generate JWT for Conta Azul Service into `.env` |
+| `make introspect` | Refresh `schema.graphql` from live service (Rover) |
+| `make dev` | Sync auth, refresh schema, start MCP server |
+| `make dev-build` | Pull fresh Apollo MCP Server image and start |
+| `make health` | Check MCP + Conta Azul Service |
+| `make test` | Run unit + e2e tests |
+| `make dev-down` | Stop MCP |
+
+## After service schema changes
+
 ```bash
-git checkout mcp-full
-# Copy needed files from that branch
+make introspect   # or just `make dev` which runs introspect automatically
+make dev-down && make dev
 ```
+
+## Project Layout
+
+```
+├── config/mcp.yaml      # Server config (endpoint, auth, introspection tools)
+├── prompts/             # MCP prompt templates (conta_azul_*, manage_*)
+├── docs/PROMPTS.md      # Prompt catalog
+├── schema.graphql       # Cached service schema (make introspect)
+├── docker-compose.yml   # Apollo MCP Server image and configuration
+└── Makefile
+```
+
+## Auth
+
+MCP forwards a bearer JWT to the Conta Azul Service. For local dev:
+
+```bash
+make sync-auth   # writes MCP_AUTH_BEARER to .env
+```
+
+Copy `.env.example` to `.env` if starting fresh.
 
 ## Testing
 
-Run E2E tests (requires running services):
 ```bash
-npm install
-npm test
+make dev
+make test
 ```
+
+## Dependencies
+
+- Docker and Docker Compose
+- [Rover CLI](https://www.apollographql.com/docs/rover/) for schema introspection
+- Running Conta Azul Service (see Quick Start)
+
+## License
+
+Apollo MCP Server: [MIT](https://github.com/apollographql/apollo-mcp-server)
