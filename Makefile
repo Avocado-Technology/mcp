@@ -2,120 +2,133 @@
 
 COMPOSE ?= docker compose
 COMPOSE_FILES ?= -f docker-compose.yml
+ENV_FILE ?= .env
+METAMCP_PORT ?= 12008
+MCP_ENDPOINT_NAME ?= avcd
+MCP_GATEWAY_URL ?= http://localhost:$(METAMCP_PORT)/metamcp/$(MCP_ENDPOINT_NAME)/mcp
+
+ifneq (,$(wildcard $(ENV_FILE)))
+include $(ENV_FILE)
+export
+endif
 
 INFISICAL_API_URL ?= https://secrets.avcd.ai/api
 INFISICAL_PROJECT_ID ?=
-INFISICAL_SECRET_PATH ?= /
+INFISICAL_SECRET_PATH ?= /mcp
 INFISICAL_ENV ?= dev
 INFISICAL_PUSH_FILE ?= .env.infisical
 INFISICAL_PULL_FILE ?= .env.infisical.pull
 INFISICAL_CREDENTIALS_FILE ?= ../infisical/.env
 INFISICAL_SECRET_KEYS_FILE ?= config/infisical-secret-keys.list
 
-.PHONY: help dev dev-build dev-down dev-logs dev-clean inspector introspect sync-auth health check-deps test \
-	infisical-check pull-secrets upload-secrets validate-secrets bootstrap-deploy-secrets set-github-env
-
-API_URL ?= http://localhost:8000
-CONTA_AZUL_GRAPHQL_URL ?= http://localhost:8000/graphql
-LOCALAUTH0_URL ?= http://127.0.0.1:3010
-DEV_API_KEY ?= dev-api-key-for-testing-12345
-JWT_SECRET ?= test-secret-change-in-production
+.PHONY: help dev dev-down dev-logs bootstrap health inspector test test-unit test-e2e check-deps infisical-check upload-secrets upload-secrets-dev bootstrap-deploy-secrets validate-secrets set-github-env
 
 help:
-	@echo "Conta Azul GraphQL MCP Server"
+	@echo "AVCD MCP Gateway — MetaMCP aggregates conta-azul-mcp with JWT forward_headers"
 	@echo ""
-	@echo "Prerequisites: Conta Azul Yoga subgraph on port 4000 (cd ../conta-azul-yoga-subgraph && make dev)"
+	@echo "Prerequisites:"
+	@echo "  - conta-azul-mcp on port 8002 (cd ../conta-azul-mcp && make dev)"
+	@echo "  - avcd-local Docker network (created by conta-azul-mcp make dev)"
 	@echo ""
-	@echo "  make sync-auth     Generate JWT for Conta Azul Service into .env"
-	@echo "  make dev           Sync auth, introspect, and start MCP server"
-	@echo "  make dev-build     Pull fresh image and start"
-	@echo "  make dev-down      Stop MCP server"
-	@echo "  make dev-logs      Follow MCP logs"
-	@echo "  make dev-clean     Stop and remove containers"
-	@echo "  make introspect    Refresh schema.graphql from live API (Rover)"
-	@echo "  make health        Check MCP + API health"
-	@echo "  make test          Run MCP e2e tests (requires make dev)"
+	@echo "  make dev           Start MetaMCP + Postgres + bootstrap"
+	@echo "  make dev-down      Stop gateway stack"
+	@echo "  make dev-logs      Follow MetaMCP logs"
+	@echo "  make bootstrap     Re-run upstream registration (idempotent)"
+	@echo "  make health        MCP initialize against gateway endpoint"
 	@echo "  make inspector     Launch MCP Inspector UI"
+	@echo "  make test          Run all tests"
+	@echo "  make test-unit     Run unit tests (bootstrap + deploy contract)"
+	@echo "  make test-e2e      Run E2E tests (requires running stack)"
 	@echo ""
-	@echo "Infisical (avcd-mcp):"
-	@echo "  make bootstrap-deploy-secrets  Build .env.infisical from .env"
-	@echo "  make upload-secrets            Upload secrets to Infisical"
-	@echo "  make validate-secrets          Verify required secrets exist"
-	@echo "  make set-github-env            Push .env.github vars to GitHub development"
+	@echo "Deployment (CI/CD only — do not deploy locally):"
+	@echo "  gh workflow run deploy-digitalocean-dev.yml -R Avocado-Technology/mcp"
+	@echo "  make upload-secrets      Upload .env.infisical → Infisical (dev)"
+	@echo "  make bootstrap-deploy-secrets  Create empty .env.infisical (no runtime secrets)"
+	@echo "  make set-github-env      Push .env.github vars to GitHub development environment"
 	@echo ""
-	@echo "MCP endpoint: http://localhost:8001/mcp"
+	@echo "MCP endpoint: $(MCP_GATEWAY_URL)"
 
 check-deps:
 	@echo "Checking dependencies..."
 	@docker --version > /dev/null 2>&1 || (echo "Error: Docker not found." && exit 1)
-	@docker compose version > /dev/null 2>&1 || docker-compose --version > /dev/null 2>&1 || (echo "Error: Docker Compose not found." && exit 1)
-	@docker network inspect avcd-local > /dev/null 2>&1 || (echo "Error: avcd-local network missing. Run: cd ../api && make db" && exit 1)
+	@docker compose version > /dev/null 2>&1 || (echo "Error: Docker Compose not found." && exit 1)
+	@docker network inspect avcd-local > /dev/null 2>&1 || (echo "Error: avcd-local network missing. Run conta-azul-mcp make dev first." && exit 1)
 	@echo "All dependencies satisfied."
 
-sync-auth:
-	@chmod +x scripts/sync-conta-azul-auth.sh
-	@JWT_SECRET="$(JWT_SECRET)" ./scripts/sync-conta-azul-auth.sh
-
-dev: check-deps sync-auth introspect
-	@echo "Starting Conta Azul MCP Server (introspection tools: execute, search, validate, introspect)..."
-	@echo "Endpoint: http://localhost:8001/mcp"
+dev: check-deps
+	@test -f $(ENV_FILE) || cp .env.example $(ENV_FILE)
+	@echo "Starting MetaMCP gateway..."
+	@echo "Endpoint: $(MCP_GATEWAY_URL)"
 	$(COMPOSE) $(COMPOSE_FILES) up -d --build
-	@sleep 3
-	@$(COMPOSE) $(COMPOSE_FILES) ps
-	@echo "Ready. Schema-driven tools only — update API then make dev to refresh."
-
-dev-build:
-	@echo "Pulling fresh Apollo MCP Server image..."
-	$(COMPOSE) $(COMPOSE_FILES) down 2>/dev/null || true
-	$(COMPOSE) $(COMPOSE_FILES) pull
-	$(MAKE) sync-auth
-	$(COMPOSE) $(COMPOSE_FILES) up -d --build
-	@echo "Build complete."
+	@echo ""
+	@echo "Waiting for MetaMCP to be healthy..."
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do \
+		if docker inspect --format='{{.State.Health.Status}}' mcp-metamcp 2>/dev/null | grep -q healthy; then \
+			echo "✓ MetaMCP (mcp-metamcp) is healthy"; \
+			break; \
+		fi; \
+		if [ $$i -eq 30 ]; then \
+			echo "✗ MetaMCP failed health check"; \
+			$(COMPOSE) $(COMPOSE_FILES) logs --tail 40 metamcp; \
+			exit 1; \
+		fi; \
+		echo "  Waiting... ($$i/30)"; \
+		sleep 2; \
+	done
+	@$(MAKE) bootstrap
+	@$(MAKE) health || true
+	@echo ""
+	@echo "MCP: $(MCP_GATEWAY_URL)"
+	@echo "Logs: make dev-logs | Stop: make dev-down | Health: make health"
 
 dev-down:
 	$(COMPOSE) $(COMPOSE_FILES) down
-	@echo "MCP server stopped."
+	@echo "Gateway stopped."
 
 dev-logs:
-	$(COMPOSE) $(COMPOSE_FILES) logs -f
+	$(COMPOSE) $(COMPOSE_FILES) logs -f metamcp
 
-dev-clean:
-	$(COMPOSE) $(COMPOSE_FILES) down -v --remove-orphans
-	@echo "Cleanup complete."
+bootstrap:
+	$(COMPOSE) $(COMPOSE_FILES) run --rm bootstrap
 
-introspect:
-	@command -v rover > /dev/null 2>&1 || (echo "Error: Rover CLI not found." && exit 1)
-	@echo "Introspecting $(CONTA_AZUL_GRAPHQL_URL) ..."
-	@if [ -f .env ] && grep -q '^MCP_AUTH_BEARER=' .env; then \
-	  TOKEN=$$(grep '^MCP_AUTH_BEARER=' .env | cut -d= -f2-); \
-	  rover graph introspect "$(CONTA_AZUL_GRAPHQL_URL)" --header "Authorization: Bearer $$TOKEN" > schema.graphql; \
+health:
+	@echo "MetaMCP UI:"
+	@curl -sf "http://localhost:$(METAMCP_PORT)/" > /dev/null 2>&1 && echo "  / OK" || echo "  / not responding"
+	@echo "MCP initialize (unauthenticated — may 401 when OAuth enabled):"
+	@RESPONSE=$$(curl -sS -w "\n%{http_code}" -X POST "$(MCP_GATEWAY_URL)" \
+		-H 'Content-Type: application/json' \
+		-H 'Accept: application/json, text/event-stream' \
+		-d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"health","version":"1.0"}}}'); \
+	CODE=$$(echo "$$RESPONSE" | tail -1); \
+	BODY=$$(echo "$$RESPONSE" | sed '$$d'); \
+	if echo "$$BODY" | grep -q protocolVersion; then \
+		echo "  OK (HTTP $$CODE)"; \
+	elif [ "$$CODE" = "401" ]; then \
+		echo "  Auth enforced (401 — expected when enable_auth_oauth=true)"; \
 	else \
-	  rover graph introspect "$(CONTA_AZUL_GRAPHQL_URL)" > schema.graphql; \
+		echo "  Failed (HTTP $$CODE): $$BODY" | head -c 200; \
+		exit 1; \
 	fi
-	@echo "Schema saved to schema.graphql ($$(wc -l < schema.graphql | tr -d ' ') lines)"
 
 inspector:
 	@command -v npx > /dev/null 2>&1 || (echo "Error: npx not found." && exit 1)
-	npx @modelcontextprotocol/inspector http://127.0.0.1:8001/mcp --transport http
-
-health:
-	@echo "MCP Server (port 8001):"
-	@curl -sf -X POST http://localhost:8001/mcp \
-	  -H "Content-Type: application/json" \
-	  -H "Accept: application/json, text/event-stream" \
-	  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"health","version":"1.0"}}}' \
-	  > /dev/null 2>&1 && echo "  OK" || echo "  Not responding"
-	@echo "AVCD API (port 8000):"
-	@curl -sf $(CONTA_AZUL_GRAPHQL_URL) -X POST -H "Content-Type: application/json" -d '{"query":"{ __typename }"}' > /dev/null 2>&1 && echo "  OK" || echo "  Not responding"
+	npx @modelcontextprotocol/inspector "$(MCP_GATEWAY_URL)" --transport http
 
 test:
-	@test -d node_modules || npm install
 	npm test
 
+test-unit:
+	npm run test:unit
+
+test-e2e:
+	npm run test:e2e
+
 infisical-check:
-	@command -v infisical >/dev/null 2>&1 || (echo "❌ Infisical CLI not installed" && exit 1)
-	@test -f "$(INFISICAL_CREDENTIALS_FILE)" || test -n "$$INFISICAL_CLIENT_ID" || (echo "❌ Missing Infisical credentials" && exit 1)
+	@command -v infisical >/dev/null 2>&1 || (echo "❌ Infisical CLI not installed. Run: brew install infisical/get-cli/infisical" && exit 1)
+	@test -f "$(INFISICAL_CREDENTIALS_FILE)" || test -n "$$INFISICAL_CLIENT_ID" || (echo "❌ Missing INFISICAL_CLIENT_ID/SECRET or $(INFISICAL_CREDENTIALS_FILE)" && exit 1)
 	@echo "✓ Infisical CLI ready"
+
+upload-secrets-dev: upload-secrets
 
 bootstrap-deploy-secrets:
 	@chmod +x scripts/bootstrap-deploy-secrets.sh
@@ -123,22 +136,19 @@ bootstrap-deploy-secrets:
 
 upload-secrets: infisical-check
 	@chmod +x scripts/infisical-upload-env.sh
-	@INFISICAL_PROJECT_ID="$(INFISICAL_PROJECT_ID)" ./scripts/infisical-upload-env.sh
+	@INFISICAL_API_URL="$(INFISICAL_API_URL)" \
+	  INFISICAL_PROJECT_ID="$(INFISICAL_PROJECT_ID)" \
+	  INFISICAL_SECRET_PATH="$(INFISICAL_SECRET_PATH)" \
+	  INFISICAL_ENV="$(INFISICAL_ENV)" \
+	  INFISICAL_PUSH_FILE="$(INFISICAL_PUSH_FILE)" \
+	  INFISICAL_CREDENTIALS_FILE="$(INFISICAL_CREDENTIALS_FILE)" \
+	  INFISICAL_SECRET_KEYS_FILE="$(INFISICAL_SECRET_KEYS_FILE)" \
+	  ./scripts/infisical-upload-env.sh
 
-pull-secrets: infisical-check
-	@set -a; [ -f "$(INFISICAL_CREDENTIALS_FILE)" ] && . "$(INFISICAL_CREDENTIALS_FILE)"; set +a; \
-	INFISICAL_TOKEN=$$(infisical login --method=universal-auth \
-	  --client-id="$$INFISICAL_CLIENT_ID" --client-secret="$$INFISICAL_CLIENT_SECRET" \
-	  --domain="$${INFISICAL_API_URL%/api}" --silent --plain); \
-	infisical export --env="$(INFISICAL_ENV)" --path="$(INFISICAL_SECRET_PATH)" \
-	  --projectId="$(INFISICAL_PROJECT_ID)" --token="$$INFISICAL_TOKEN" \
-	  --format=dotenv --domain="$${INFISICAL_API_URL%/api}" --silent > "$(INFISICAL_PULL_FILE)"; \
-	echo "✓ Exported → $(INFISICAL_PULL_FILE)"
-
-validate-secrets: infisical-check
+validate-secrets:
 	@chmod +x scripts/validate-infisical-deploy.sh
-	@INFISICAL_PROJECT_ID="$(INFISICAL_PROJECT_ID)" ./scripts/validate-infisical-deploy.sh
+	@./scripts/validate-infisical-deploy.sh
 
 set-github-env:
 	@chmod +x scripts/set-github-env.sh
-	@set -a; [ -f .env.github ] && . ./.env.github; set +a; ./scripts/set-github-env.sh development
+	@./scripts/set-github-env.sh development
