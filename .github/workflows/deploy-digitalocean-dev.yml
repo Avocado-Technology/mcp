@@ -1,0 +1,229 @@
+# Deploy AVCD MCP Gateway (MetaMCP) via Kamal + Traefik path prefix on dev.avocado.tech/mcp.
+# App secrets: Infisical avcd-mcp (/mcp) — CI OIDC only.
+
+name: Deploy MCP Gateway to DigitalOcean (dev)
+
+# Auto-deploy disabled: unused on avocado-main. Restore push/release to redeploy.
+on:
+  workflow_dispatch:
+    inputs:
+      kamal_command:
+        description: Kamal command (deploy or setup for first run)
+        required: false
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - setup
+          - redeploy
+
+concurrency:
+  group: deploy-mcp-do-dev
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+  packages: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: development
+    env:
+      INFISICAL_API_URL: ${{ vars.INFISICAL_API_URL || 'https://secrets.avcd.ai/api' }}
+      DEPLOY_USER: ${{ vars.DO_DEPLOY_USER || secrets.DO_DEPLOY_USER || 'deploy' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Run unit tests
+        run: |
+          npm ci
+          npm run test:unit
+
+      - name: Verify GitHub Environment configuration
+        env:
+          DO_DEPLOY_SSH_KEY: ${{ secrets.DO_DEPLOY_SSH_KEY }}
+          INFISICAL_PROJECT_ID: ${{ vars.INFISICAL_PROJECT_ID }}
+          INFISICAL_OIDC_IDENTITY_ID: ${{ vars.INFISICAL_OIDC_IDENTITY_ID }}
+          DO_DEPLOY_HOST: ${{ vars.DO_DEPLOY_HOST }}
+          DO_PUBLIC_HOST: ${{ vars.DO_PUBLIC_HOST || vars.PUBLIC_HOST }}
+        run: |
+          set -euo pipefail
+          for key in DO_DEPLOY_SSH_KEY INFISICAL_PROJECT_ID INFISICAL_OIDC_IDENTITY_ID DO_DEPLOY_HOST DO_PUBLIC_HOST; do
+            val="${!key:-}"
+            [ -n "$val" ] || { echo "::error::Missing $key on development environment"; exit 1; }
+            echo "✓ $key is set"
+          done
+
+      - name: Resolve deploy targets
+        id: deploy
+        env:
+          DO_DEPLOY_HOST: ${{ vars.DO_DEPLOY_HOST }}
+          DO_PUBLIC_HOST: ${{ vars.DO_PUBLIC_HOST || vars.PUBLIC_HOST }}
+        run: |
+          set -euo pipefail
+          [ -n "${DO_DEPLOY_HOST}" ] || { echo "::error::DO_DEPLOY_HOST is empty"; exit 1; }
+          [ -n "${DO_PUBLIC_HOST}" ] || { echo "::error::DO_PUBLIC_HOST is empty"; exit 1; }
+          echo "ssh_host=${DO_DEPLOY_HOST}" >> "$GITHUB_OUTPUT"
+          echo "public_host=${DO_PUBLIC_HOST}" >> "$GITHUB_OUTPUT"
+          echo "registry_url=ghcr.io" >> "$GITHUB_OUTPUT"
+          echo "mcp_url=https://${DO_PUBLIC_HOST}/mcp" >> "$GITHUB_OUTPUT"
+          echo "health_url=https://${DO_PUBLIC_HOST}/mcp/health" >> "$GITHUB_OUTPUT"
+
+      - name: Preprocess Kamal config
+        env:
+          DO_DEPLOY_HOST: ${{ steps.deploy.outputs.ssh_host }}
+          DO_DEPLOY_USER: ${{ env.DEPLOY_USER }}
+          DO_PUBLIC_HOST: ${{ steps.deploy.outputs.public_host }}
+          GHCR_REGISTRY_URL: ${{ steps.deploy.outputs.registry_url }}
+        run: |
+          chmod +x scripts/ci/preprocess-deploy.sh
+          ./scripts/ci/preprocess-deploy.sh
+
+      - name: Deploy MCP Gateway with Kamal
+        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.6
+        with:
+          deploy_host: ${{ steps.deploy.outputs.ssh_host }}
+          deploy_user: ${{ env.DEPLOY_USER }}
+          ssh_key: ${{ secrets.DO_DEPLOY_SSH_KEY }}
+          docr_registry_url: ${{ steps.deploy.outputs.registry_url }}
+          infisical_api_url: ${{ env.INFISICAL_API_URL }}
+          infisical_project_id: ${{ vars.INFISICAL_PROJECT_ID }}
+          infisical_infra_project_id: ${{ vars.INFISICAL_INFRA_PROJECT_ID || 'db036f0e-7452-4e17-9573-e5471b45d65f' }}
+          infisical_oidc_identity_id: ${{ vars.INFISICAL_OIDC_IDENTITY_ID }}
+          infisical_oidc_audience: ${{ vars.INFISICAL_OIDC_AUDIENCE || 'https://secrets.avcd.ai' }}
+          infisical_secrets_path: /mcp
+          infisical_env: dev
+          kamal_version: ${{ vars.KAMAL_VERSION || '2.11.0' }}
+          kamal_command: ${{ github.event_name == 'workflow_dispatch' && inputs.kamal_command || 'deploy' }}
+          kamal_destination: development
+          skip_accessory_boot: "false"
+          docr_username: ${{ github.actor }}
+          docr_password: ${{ secrets.GITHUB_TOKEN }}
+          public_host: ${{ steps.deploy.outputs.public_host }}
+          verify_url: ${{ steps.deploy.outputs.health_url }}
+          verify_retry_max_time: "600"
+
+      - name: Configure SSH for post-deploy bootstrap
+        if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'setup'
+        env:
+          SSH_KEY: ${{ secrets.DO_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          eval "$(ssh-agent -s)"
+          echo "$SSH_KEY" | tr -d '\r' | ssh-add -
+          mkdir -p ~/.ssh
+          ssh-keyscan -H "${{ steps.deploy.outputs.ssh_host }}" >> ~/.ssh/known_hosts
+
+      - name: Bootstrap MetaMCP conta-azul upstream (forward_headers)
+        if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'setup'
+        env:
+          DEPLOY_HOST: ${{ steps.deploy.outputs.ssh_host }}
+          DEPLOY_USER: ${{ env.DEPLOY_USER }}
+        run: |
+          chmod +x scripts/ci/bootstrap-metamcp-remote.sh
+          ./scripts/ci/bootstrap-metamcp-remote.sh
+
+      - name: Verify MCP auth enforced at edge (401 without token)
+        if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'setup'
+        env:
+          MCP_URL: ${{ steps.deploy.outputs.mcp_url }}
+        run: |
+          set -euo pipefail
+          echo "Edge smoke test POST $MCP_URL (expect 401 Unauthorized)"
+          body_f=$(mktemp)
+          trap 'rm -f "$body_f"' EXIT
+          http_code=$(curl --silent --show-error \
+            --retry 10 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            --retry-all-errors \
+            --retry-max-time 600 \
+            --connect-timeout 5 \
+            --max-time 15 \
+            -o "$body_f" \
+            -w "%{http_code}" \
+            -X POST \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}' \
+            "$MCP_URL")
+          if [ "$http_code" != "401" ]; then
+            echo "::error::Expected HTTP 401 (OAuth challenge), got $http_code"
+            head -c 800 "$body_f" || true
+            exit 1
+          fi
+          echo "MCP auth enforced OK (401 Unauthorized)"
+
+      - name: Verify OAuth metadata reachable via gateway
+        if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'setup'
+        env:
+          PUBLIC_HOST: ${{ steps.deploy.outputs.public_host }}
+        run: |
+          set -euo pipefail
+          meta_url="https://${PUBLIC_HOST}/.well-known/oauth-protected-resource/mcp"
+          echo "OAuth metadata GET $meta_url"
+          body_f=$(mktemp)
+          trap 'rm -f "$body_f"' EXIT
+          curl --fail --silent --show-error \
+            --retry 10 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            --retry-all-errors \
+            --retry-max-time 600 \
+            --connect-timeout 5 \
+            --max-time 15 \
+            -o "$body_f" \
+            "$meta_url"
+          out=$(cat "$body_f")
+          echo "$out" | grep -qF 'dev.avocado.tech/mcp' || {
+            echo "::error::OAuth metadata missing expected resource URL"
+            exit 1
+          }
+          echo "OAuth metadata OK"
+          printf '%.800s\n' "$out"
+
+      - name: Verify authenticated tools/list when MCP_TEST_JWT is configured
+        if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'setup'
+        env:
+          MCP_URL: ${{ steps.deploy.outputs.mcp_url }}
+          INFISICAL_API_URL: ${{ env.INFISICAL_API_URL }}
+          INFISICAL_PROJECT_ID: ${{ vars.INFISICAL_PROJECT_ID }}
+          INFISICAL_OIDC_IDENTITY_ID: ${{ vars.INFISICAL_OIDC_IDENTITY_ID }}
+          INFISICAL_OIDC_AUDIENCE: ${{ vars.INFISICAL_OIDC_AUDIENCE || 'https://secrets.avcd.ai' }}
+        run: |
+          set -euo pipefail
+          if ! command -v infisical >/dev/null 2>&1; then
+            echo "Skipping authenticated smoke — infisical CLI not on runner"
+            exit 0
+          fi
+          TOKEN=$(infisical export --env=dev --path=/mcp --projectId="$INFISICAL_PROJECT_ID" \
+            --token="$(infisical login --method=oidc --oidc-client-id="$INFISICAL_OIDC_IDENTITY_ID" --oidc-audience="$INFISICAL_OIDC_AUDIENCE" --domain="${INFISICAL_API_URL%/api}" --silent 2>/dev/null || true)" \
+            --format=dotenv --domain="${INFISICAL_API_URL%/api}" --silent 2>/dev/null | sed -n 's/^MCP_TEST_JWT=//p' | head -1 || true)
+          if [ -z "${TOKEN:-}" ]; then
+            echo "Skipping authenticated smoke — MCP_TEST_JWT not in Infisical /mcp"
+            exit 0
+          fi
+          echo "Authenticated tools/list smoke against $MCP_URL"
+          body_f=$(mktemp)
+          trap 'rm -f "$body_f"' EXIT
+          http_code=$(curl --silent --show-error \
+            -o "$body_f" -w "%{http_code}" \
+            -X POST "$MCP_URL" \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')
+          if [ "$http_code" != "200" ]; then
+            echo "::warning::Authenticated tools/list returned $http_code (may need session init)"
+          else
+            grep -q categor "$body_f" && echo "Authenticated tools/list OK (conta-azul tools present)" || echo "tools/list 200 but categories tool not found"
+          fi
